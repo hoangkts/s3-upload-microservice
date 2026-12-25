@@ -1,0 +1,233 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FileStatus {
+  PENDING_UPLOAD
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum VariantKind {
+  COMPRESSED
+  PREVIEW
+}
+
+enum FileVisibility {
+  PRIVATE
+  PUBLIC
+  INTERNAL
+  SENSITIVE
+}
+
+enum OnboardingRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TokenMode {
+  STATIC
+  REFRESHABLE
+}
+
+model ApiToken {
+  id                String         @id @default(cuid())
+  name              String
+  prefix            String         @unique
+  tokenHash         String         @unique
+  scopes            String[]
+  mode              TokenMode      @default(STATIC)
+  isActive          Boolean        @default(true)
+  expiresAt         DateTime?
+  lastUsedAt        DateTime?
+  revokedAt         DateTime?
+  rotatedAt         DateTime?
+  replacedByTokenId String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  files             FileAsset[]
+  refreshTokens     RefreshToken[]
+  replacedByToken   ApiToken?      @relation("ApiTokenRotation", fields: [replacedByTokenId], references: [id])
+  rotatedFromTokens ApiToken[]     @relation("ApiTokenRotation")
+
+  @@index([isActive])
+  @@index([expiresAt])
+  @@index([replacedByTokenId])
+}
+
+model RefreshToken {
+  id                       String         @id @default(cuid())
+  name                     String
+  prefix                   String         @unique
+  tokenHash                String         @unique
+  scopes                   String[]
+  serviceSlug              String
+  accessTokenName          String
+  accessTokenTtlDays       Int
+  refreshTokenTtlDays      Int
+  isActive                 Boolean        @default(true)
+  expiresAt                DateTime
+  lastUsedAt               DateTime?
+  revokedAt                DateTime?
+  rotatedAt                DateTime?
+  replacedByRefreshTokenId String?
+  latestAccessTokenId      String?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+  latestAccessToken        ApiToken?      @relation(fields: [latestAccessTokenId], references: [id])
+  replacedByRefreshToken   RefreshToken?  @relation("RefreshTokenRotation", fields: [replacedByRefreshTokenId], references: [id])
+  rotatedFromRefreshTokens RefreshToken[] @relation("RefreshTokenRotation")
+
+  @@index([isActive])
+  @@index([expiresAt])
+  @@index([replacedByRefreshTokenId])
+  @@index([accessTokenName])
+}
+
+model OnboardingRequest {
+  id                            String                  @id @default(cuid())
+  appName                       String
+  serviceSlug                   String
+  teamName                      String?
+  ownerName                     String
+  ownerEmail                    String
+  requestedByName               String?
+  requestedByEmail              String?
+  environment                   String
+  domain                        String?
+  integrationKind               String
+  requestedScopes               String[]
+  tokenMode                     TokenMode               @default(STATIC)
+  accessTokenTtlDays            Int?
+  refreshTokenTtlDays           Int?
+  notifyBeforeDays              Int                     @default(14)
+  defaultFolderPath             String
+  additionalFolderPaths         String[]                @default([])
+  defaultVisibility             FileVisibility          @default(PRIVATE)
+  usePresignedUpload            Boolean                 @default(false)
+  notes                         String?
+  status                        OnboardingRequestStatus @default(PENDING)
+  reviewNotes                   String?
+  approvedTokenId               String?
+  approvedTokenName             String?
+  approvedTokenExpiresAt        DateTime?
+  approvedRefreshTokenId        String?
+  approvedRefreshTokenName      String?
+  approvedRefreshTokenExpiresAt DateTime?
+  accessExpiryReminderSentAt    DateTime?
+  refreshExpiryReminderSentAt   DateTime?
+  approvedAt                    DateTime?
+  approvedByName                String?
+  rejectedAt                    DateTime?
+  rejectedByName                String?
+  createdAt                     DateTime                @default(now())
+  updatedAt                     DateTime                @updatedAt
+
+  @@index([status])
+  @@index([serviceSlug])
+  @@index([environment])
+}
+
+model SmtpSettings {
+  id                 String   @id @default("default")
+  enabled            Boolean  @default(false)
+  host               String
+  port               Int
+  secure             Boolean  @default(false)
+  username           String?
+  passwordCiphertext String?
+  fromEmail          String
+  fromName           String?
+  replyToEmail       String?
+  rejectUnauthorized Boolean  @default(true)
+  updatedByName      String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model FileAsset {
+  id                String         @id @default(cuid())
+  originalFilename  String
+  folderPath        String         @default("")
+  tags              String[]       @default([])
+  mimeType          String
+  sizeBytes         Int
+  checksumSha256    String
+  bucket            String
+  objectKey         String         @unique
+  status            FileStatus     @default(READY)
+  visibility        FileVisibility @default(PRIVATE)
+  isImage           Boolean        @default(false)
+  sourceService     String?
+  metadata          Json?
+  compressRequested Boolean        @default(false)
+  perceptualHash    String?
+  duplicateOfId     String?
+  uploadedByTokenId String?
+  deletedAt         DateTime?
+  deletedByTokenId  String?
+  deletedByService  String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  duplicateOf       FileAsset?     @relation("FileDuplicates", fields: [duplicateOfId], references: [id])
+  duplicates        FileAsset[]    @relation("FileDuplicates")
+  uploadedByToken   ApiToken?      @relation(fields: [uploadedByTokenId], references: [id])
+  variants          FileVariant[]
+  ocrResult         OcrResult?     @relation("FileOcr")
+
+  @@index([checksumSha256])
+  @@index([createdAt])
+  @@index([deletedAt])
+  @@index([folderPath])
+  @@index([visibility])
+  @@index([sourceService])
+  @@index([status])
+}
+
+model FolderPolicy {
+  id                 String   @id @default(cuid())
+  folderPath         String   @unique
+  readServiceNames   String[]
+  manageServiceNames String[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([folderPath])
+}
+
+model FileVariant {
+  id        String      @id @default(cuid())
+  kind      VariantKind
+  bucket    String
+  objectKey String      @unique
+  mimeType  String
+  sizeBytes Int
+  width     Int?
+  height    Int?
+  createdAt DateTime    @default(now())
+  fileId    String
+  file      FileAsset   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([fileId, kind])
+  @@index([kind])
+}
+
+model OcrResult {
+  id          String    @id @default(cuid())
+  fileId      String    @unique
+  file        FileAsset @relation("FileOcr", fields: [fileId], references: [id], onDelete: Cascade)
+  rawText     String
+  structured  Json?
+  confidence  Float?
+  ocrEngine   String    @default("paddleocr")
+  processedAt DateTime  @default(now())
+
+  @@index([fileId])
+}

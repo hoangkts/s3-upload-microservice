@@ -1,0 +1,276 @@
+{
+  "info": {
+    "name": "Upload Service",
+    "_postman_id": "6df16d24-b752-4e57-9abd-4aaae625d8b8",
+    "description": "Collection for the independent upload service backed by S3-compatible storage.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000"
+    },
+    {
+      "key": "bootstrapToken",
+      "value": "replace-with-bootstrap-admin-token"
+    },
+    {
+      "key": "apiToken",
+      "value": ""
+    },
+    {
+      "key": "fileId",
+      "value": ""
+    },
+    {
+      "key": "objectKey",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            }
+          }
+        },
+        {
+          "name": "OpenAPI JSON",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/openapi.json",
+              "host": ["{{baseUrl}}"],
+              "path": ["openapi.json"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tokens",
+      "item": [
+        {
+          "name": "Create Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bootstrapToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"media-service\",\n  \"scopes\": [\"upload:write\", \"file:read\", \"file:delete\", \"tokens:read\"]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "tokens"]
+            }
+          }
+        },
+        {
+          "name": "List Tokens",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/tokens",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "tokens"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Files",
+      "item": [
+        {
+          "name": "Direct Upload",
+          "description": "Direct multipart upload still works for existing integrations. Use it for small/medium internal uploads. For heavy images or documents around 80MB, prefer the presigned flow so the binary goes directly to S3-compatible storage.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "folder",
+                  "type": "text",
+                  "value": "avatars"
+                },
+                {
+                  "key": "sourceService",
+                  "type": "text",
+                  "value": "media-service"
+                },
+                {
+                  "key": "compressImage",
+                  "type": "text",
+                  "value": "true"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/files/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "files", "upload"]
+            }
+          }
+        },
+        {
+          "name": "Create Presigned Upload URL",
+          "description": "Step 1 for large-file/browser/mobile upload. The response contains uploadUrl and objectKey; send the binary to uploadUrl with PUT, then call Register Uploaded Object.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"filename\": \"invoice-2026-04.pdf\",\n  \"contentType\": \"application/pdf\",\n  \"folder\": \"docs/invoices\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/files/presign-upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "files", "presign-upload"]
+            }
+          }
+        },
+        {
+          "name": "Register Uploaded Object",
+          "description": "Step 3 of the presigned flow. For images, the response can be PROCESSING while Redis/BullMQ file-processing worker generates PREVIEW/COMPRESSED variants in the background.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"objectKey\": \"{{objectKey}}\",\n  \"originalFilename\": \"invoice-2026-04.pdf\",\n  \"mimeType\": \"application/pdf\",\n  \"checksumSha256\": \"e4f5d8769e5a9b51a0f620f28d7cc6f3b3fbe6b69ef0b9a01b4ef9fa1f7fe3b4\",\n  \"sourceService\": \"billing-service\",\n  \"compressImage\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/files/register-upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "files", "register-upload"]
+            }
+          }
+        },
+        {
+          "name": "Get File Metadata",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/files/{{fileId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "files", "{{fileId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get Preview URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/files/{{fileId}}/preview-url",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "files", "{{fileId}}", "preview-url"]
+            }
+          }
+        },
+        {
+          "name": "Get Download URL",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/files/{{fileId}}/download-url",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "files", "{{fileId}}", "download-url"]
+            }
+          }
+        },
+        {
+          "name": "Delete File",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{apiToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/files/{{fileId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "files", "{{fileId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
